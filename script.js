@@ -45,16 +45,16 @@ const opcoesRede = {
     "DATACOM": ["DATACOM"],
     "FURUKAWA": ["ZTE - NOKIA", "HUAWEI ", "FURUKAWA (FIOG)", "FURUKAWA (FISA)"],
     "HUAWEI": ["HUAWEI_ROUTER", "HUAWEI_BRIDGE", "HUAWEI_WEBBY"],
-    "NOKIA": ["ZYXEL", "VANTIVA/NOKIA", "ROUTER AZZA", "ZHONE_N", "BRIDGE_N" ],
+    "NOKIA": ["ZYXEL", "VANTIVA/NOKIA", "ROUTER AZZA", "ZHONE_N", "BRIDGE_N", "BRIDGE_N2"],
     "PARKS": ["ROUTER_prks_azza", "ROUTER_prks_moc", "BRIDGE_prks_moc", "CFTV_prks"],
     "ZHONE": ["FGA2232", "FGA225C", "ZHONE"],
-    "ZTE": ["ROUTER", "BRIGDE", "RAMAL"],
+    "ZTE": ["ROUTER", "IPoE WEBBY", "IPoE AZZA P_Jp" , "BRIGDE", "RAMAL"],
     "OUTROS": ["OUTROS"],
 
 };
 
 // Redes que devem exibir VLAN e Service Port
-const redesComCampos = ["DATACOM", "HUAWEI_BRIDGE", "HUAWEI_ROUTER", "HUAWEI_WEBBY", "Brigde", "BRIGDE", "BRIDGE_N", "PARKS", "RAMAL", "ROUTER_prks_azza", "ROUTER AZZA", "ROUTER"];
+const redesComCampos = ["DATACOM", "HUAWEI_BRIDGE", "HUAWEI_ROUTER", "HUAWEI_WEBBY", "Brigde", "BRIGDE", "BRIDGE_N", "BRIDGE_N2", "PARKS", "RAMAL", "ROUTER_prks_azza", "ROUTER AZZA", "ROUTER"];
 
 // ============================================================
 // 3. ATUALIZAÇÃO DOS CAMPOS DINÂMICOS
@@ -117,9 +117,20 @@ function atualizarCampos() {
             break;
     }
 
+    // Se saiu de BRIDGE_N / BRIDGE_N2 e o campo ainda está com o padrão automático "1/1", limpa e volta ao normal
+    if (redeSelecionada !== "BRIDGE_N" && redeSelecionada !== "BRIDGE_N2" && inputServicePort.value === "1/1") {
+        inputServicePort.value = "";
+        service_port = "Info_2";
+    }
+    // Se sair de BRIDGE_N ou BRIDGE_N2 e o campo ainda estiver com "1/1", limpa e volta ao normal
+    if (redeSelecionada !== "BRIDGE_N" && redeSelecionada !== "BRIDGE_N2" && inputServicePort.value === "1/1") {
+        inputServicePort.value = "";
+        service_port = "Info_2";
+    }
+
     switch (redeSelecionada) {
 
-       case "BRIGDE":
+        case "BRIGDE":
             labelVlan.textContent = "VLAN:";
             inputVlan.placeholder = "VLAN";
             labelServicePort.style.display = "none";
@@ -127,24 +138,12 @@ function atualizarCampos() {
             break;
 
         case "ROUTER":
-            labelVlan.textContent = "PASSWORD:";
-            inputVlan.placeholder = "PASSWORD";
-            labelServicePort.textContent = "USERNAME:";
-            inputServicePort.placeholder = "USERNAME";
-            break;
-
         case "RAMAL":
+        case "ROUTER_prks_azza":
             labelVlan.textContent = "PASSWORD:";
             inputVlan.placeholder = "PASSWORD";
             labelServicePort.textContent = "USERNAME:";
             inputServicePort.placeholder = "USERNAME";
-            break;
-
-        case "ROUTER_prks_azza":
-            labelVlan.textContent = "USERNAME:";
-            inputVlan.placeholder = "USERNAME";
-            labelServicePort.textContent = "PASSWORD:";
-            inputServicePort.placeholder = "PASSWORD";
             break;
 
         case "ROUTER AZZA":
@@ -155,14 +154,22 @@ function atualizarCampos() {
             break;
 
         case "BRIDGE_N":
+        case "BRIDGE_N2":
             labelVlan.textContent = "VLAN:";
             inputVlan.placeholder = "VLAN";
-            labelServicePort.style.display = "none";
-            inputServicePort.style.display = "none";
+            labelServicePort.textContent = "Porta / VEIP:";
+            inputServicePort.placeholder = "1/1";
+            labelServicePort.style.display = "block";
+            inputServicePort.style.display = "block";
+            
+            // Preenche "1/1" na caixinha para permitir edição
+            if (!inputServicePort.value) {
+                inputServicePort.value = "1/1";
+            }
+            service_port = inputServicePort.value;
             break;
-
-
     }
+
 }
 
 // ============================================================
@@ -605,7 +612,7 @@ function gerarComandosHuawei(dados) {
 `####################### COMANDOS HUAWEI #######################
 
 Consultar service port
-display service-port port 0/${slot1} ont ${onu}
+display service-port port 0/${slot} ont ${onu}
 
 consultar ONU desprovisionadas
 display ont autofind all			
@@ -621,7 +628,7 @@ diagnose
 ont wan-access http 0/${slot} ${onu} enable
 
 Log
-display ont info summary 0/${slot1}
+display ont info summary 0/${slot}
 
 ---------------------
 
@@ -653,7 +660,7 @@ config
 interface gpon 0/${slot1} 
 ont add ${slot2} ${onu} sn-auth ${serial} omci ont-lineprofile-id 301 ont-srvprofile-id 301 desc "${serial}"
 ont ipconfig ${slot2} ${onu} ip-index 1 dhcp vlan 301 priority 0
-ont internet-config ${slot1} ${slot2} ip-index 1
+ont internet-config ${slot2} ${onu} ip-index 1
 ont wan-config ${slot2} ${onu} ip-index 1 profile-id 0
 ont tr069-server-config ${slot2} ${onu} profile-id 10
 ont port route ${slot2} ${onu} eth 1 enable
@@ -762,9 +769,6 @@ show equipment ont status pon 1/1/${slot} ont 1/1/${slot}/${onu}
 VERIFICAR SE ONT RECEBEU FIRWMARE
 show equipment ont cfg-download 1/1/${slot}/${onu}
 
-CONSULTAR SE PEGOU MAC
-show vlan bridge-port-fdb 1/1/${slot}/${onu}/${equip}/1
-
 VERIFICAR SE PEGOU IP
 show dhcp-relay session vlanport:1/1/${slot}/${onu}/${equip}/1:301
 show dhcp-relay session vlanport:1/1/${slot}/${onu}/${equip}/1:299
@@ -772,8 +776,11 @@ show dhcp-relay session vlanport:1/1/${slot}/${onu}/${equip}/1:299
 REINICIAR A ONT
 admin equipment ont interface 1/1/${slot}/${onu} reboot with-active-image
 
-VERIFICANDO OS PROFILES APLICADOS NA ONT
-info configure qos interface 1/1/${slot}/${onu}/${equip}/1
+CONSULTAR SE PEGOU MAC
+show vlan bridge-port-fdb 1/1/${slot}/${onu}/${equip}/1
+
+STATUS FÍSICO DA PORTA LAN 
+show interface port uni:1/1/${slot}/${onu}/${equip}/1
 
 ####################### PROVISIONAMENTO Zyxel #######################
 
@@ -859,9 +866,6 @@ show equipment ont status pon 1/1/${slot} ont 1/1/${slot}/${onu}
 VERIFICAR SE ONT RECEBEU FIRWMARE
 show equipment ont cfg-download 1/1/${slot}/${onu}
 
-CONSULTAR SE PEGOU MAC
-show vlan bridge-port-fdb 1/1/${slot}/${onu}/${equip}/1
-
 VERIFICAR SE PEGOU IP
 show dhcp-relay session vlanport:1/1/${slot}/${onu}/${equip}/1:301
 show dhcp-relay session vlanport:1/1/${slot}/${onu}/${equip}/1:299
@@ -869,8 +873,11 @@ show dhcp-relay session vlanport:1/1/${slot}/${onu}/${equip}/1:299
 REINICIAR A ONT
 admin equipment ont interface 1/1/${slot}/${onu} reboot with-active-image
 
-VERIFICANDO OS PROFILES APLICADOS NA ONT
-info configure qos interface 1/1/${slot}/${onu}/${equip}/1
+CONSULTAR SE PEGOU MAC
+show vlan bridge-port-fdb 1/1/${slot}/${onu}/${equip}/1
+
+STATUS FÍSICO DA PORTA LAN 
+show interface port uni:1/1/${slot}/${onu}/${equip}/1
 
 ####################### PROVISIONAMENTO Vantiva/Nokia #######################
 
@@ -956,17 +963,18 @@ show equipment ont status pon 1/1/${slot} ont 1/1/${slot}/${onu}
 VERIFICAR SE ONT RECEBEU FIRWMARE
 show equipment ont cfg-download 1/1/${slot}/${onu}
 
-CONSULTAR SE PEGOU MAC
-show vlan bridge-port-fdb 1/1/${slot}/${onu}/${equip}/1
-
 VERIFICAR SE PEGOU IP
 show dhcp-relay session vlanport:1/1/${slot}/${onu}/${equip}/1:301
+show dhcp-relay session vlanport:1/1/${slot}/${onu}/${equip}/1:299
 
 REINICIAR A ONT
 admin equipment ont interface 1/1/${slot}/${onu} reboot with-active-image
 
-VERIFICANDO OS PROFILES APLICADOS NA ONT
-info configure qos interface 1/1/${slot}/${onu}/${equip}/1
+CONSULTAR SE PEGOU MAC
+show vlan bridge-port-fdb 1/1/${slot}/${onu}/${equip}/1
+
+STATUS FÍSICO DA PORTA LAN 
+show interface port uni:1/1/${slot}/${onu}/${equip}/1
 
 ####################### PROVISIONAMENTO #######################
 
@@ -1003,7 +1011,7 @@ configure equipment ont no interface 1/1/${slot}/${onu}
 CONSULTAR EQUIPAMENTO
 show equipment ont index sn:${serial}
 
-ONTS DESPROVISIONADAS
+DESCOBRIR ONTS DESPROVISIONADAS
 show pon unprovision-onu
 
 LISTAR CARD PON
@@ -1018,14 +1026,14 @@ show equipment ont status pon 1/1/${slot} ont 1/1/${slot}/${onu}
 VERIFICAR SE ONT RECEBEU FIRWMARE
 show equipment ont cfg-download 1/1/${slot}/${onu}
 
-CONSULTAR SE PEGOU MAC
-show vlan bridge-port-fdb 1/1/${slot}/${onu}/${equip}/1
-
 REINICIAR A ONT
 admin equipment ont interface 1/1/${slot}/${onu} reboot with-active-image
 
-VERIFICANDO OS PROFILES APLICADOS NA ONT
-info configure qos interface 1/1/${slot}/${onu}/${equip}/1
+CONSULTAR SE PEGOU MAC
+show vlan bridge-port-fdb 1/1/${slot}/${onu}//${service_port}
+
+STATUS FÍSICO DA PORTA LAN 
+show interface port uni:1/1/${slot}/${onu}//${service_port}
 
 #################### PROVISIONAR #####################
 
@@ -1036,13 +1044,13 @@ exit all
 configure equipment ont slot 1/1/${slot}/${onu}/1 planned-card-type ethernet plndnumdataports 1 plndnumvoiceports 0 admin-state up
 exit all
 
-configure qos interface 1/1/${slot}/${onu}/1/1 upstream-queue 0 bandwidth-profile name:HSI_1G_UP
+configure qos interface 1/1/${slot}/${onu}/${service_port} upstream-queue 0 bandwidth-profile name:HSI_1G_UP
 exit all
 
-configure interface port uni:1/1/${slot}/${onu}/1/1 admin-up
+configure interface port uni:1/1/${slot}/${onu}/${service_port} admin-up
 exit all
 
-configure bridge port 1/1/${slot}/${onu}/1/1 max-unicast-mac 32 max-committed-mac 1
+configure bridge port 1/1/${slot}/${onu}/${service_port} max-unicast-mac 32 max-committed-mac 1
 vlan-id ${vlan}
 exit
 pvid ${vlan}
@@ -1052,6 +1060,59 @@ exit all
 ***Caso for dedicado GPON aplicar o seguinte comando para add vlan na card
 
 configure service vpls <service_port> sap lt:1/1/<slot>:<service_port> create no shutdown
+
+####################### DESPROVISIONAMENTO #######################
+
+configure equipment ont interface 1/1/${slot}/${onu} admin-state down
+configure equipment ont no interface 1/1/${slot}/${onu}
+`;
+   
+
+
+            break;
+        case 'BRIDGE_N2':
+            info += 
+`####################### COMANDOS #######################
+
+CONSULTAR EQUIPAMENTO
+show equipment ont index sn:${serial}
+
+DESCOBRIR ONTS DESPROVISIONADAS
+show pon unprovision-onu
+
+LISTAR CARD PON
+show equipment ont status pon 1/1/${slot}
+
+CONSULTAR SINAL DA FIBRA
+show equipment ont optics 1/1/${slot}/${onu}
+
+CONSULTAR DETALHES DA ONT
+show equipment ont status pon 1/1/${slot} ont 1/1/${slot}/${onu}
+
+VERIFICAR SE ONT RECEBEU FIRWMARE
+show equipment ont cfg-download 1/1/${slot}/${onu}
+
+REINICIAR A ONT
+admin equipment ont interface 1/1/${slot}/${onu} reboot with-active-image
+
+CONSULTAR SE PEGOU MAC
+show vlan bridge-port-fdb 1/1/${slot}/${onu}/${service_port}
+
+STATUS FÍSICO DA PORTA LAN 
+show interface port uni:1/1/${slot}/${onu}/${service_port}
+
+#################### PROVISIONAR #####################
+
+configure equipment ont interface 1/1/${slot}/${onu} sernum ${serial} subslocid WILDCARD fec-up disable sw-dnload-version disabled  sw-ver-pland disabled voip-allowed iphost pland-cfgfile1 PRECABO003 dnload-cfgfile1 PRECABO003
+configure equipment ont interface 1/1/${slot}/${onu} admin-state up
+configure qos interface ont:1/1/${slot}/${onu} ds-queue-sharing
+configure equipment ont slot 1/1/${slot}/${onu}/1 plndnumdataports 8 plndnumvoiceports 0 planned-card-type ethernet admin-state up
+configure qos interface 1/1/${slot}/${onu}/${service_port} upstream-queue 0 bandwidth-profile name:vel_100M_100M_IN
+configure qos interface ont:1/1/${slot}/${onu} queue 0 shaper-profile name:vel_100M_100M_OUT
+configure bridge port 1/1/${slot}/${onu}/${service_port} max-unicast-mac 30
+configure bridge port 1/1/${slot}/${onu}/${service_port} vlan-id ${vlan} mac-learn-ctrl 1
+configure bridge port 1/1/${slot}/${onu}/${service_port} pvid ${vlan}
+configure interface port uni:1/1/${slot}/${onu}/${service_port} admin-up
 
 ####################### DESPROVISIONAMENTO #######################
 
@@ -1078,24 +1139,24 @@ show equipment ont status pon 1/1/${slot}
 CONSULTAR SINAL DA FIBRA
 show equipment ont optics 1/1/${slot}/${onu}
 
-VERIFICAR SE PEGOU IP
-show dhcp-relay session vlanport:1/1/${slot}/${onu}/${equip}/1:301
-show dhcp-relay session vlanport:1/1/${slot}/${onu}/${equip}/1:299
-
-CONSULTAR SE PEGOU MAC
-show vlan bridge-port-fdb 1/1/${slot}/${onu}/${equip}/1
-
 CONSULTAR DETALHES DA ONT
 show equipment ont status pon 1/1/${slot} ont 1/1/${slot}/${onu}
 
 VERIFICAR SE ONT RECEBEU FIRWMARE
 show equipment ont cfg-download 1/1/${slot}/${onu}
 
+VERIFICAR SE PEGOU IP
+show dhcp-relay session vlanport:1/1/${slot}/${onu}/${equip}/1:301
+show dhcp-relay session vlanport:1/1/${slot}/${onu}/${equip}/1:299
+
 REINICIAR A ONT
 admin equipment ont interface 1/1/${slot}/${onu} reboot with-active-image
 
-VERIFICANDO OS PROFILES APLICADOS NA ONT
-info configure qos interface 1/1/${slot}/${onu}/${equip}/1
+CONSULTAR SE PEGOU MAC
+show vlan bridge-port-fdb 1/1/${slot}/${onu}/${equip}/1
+
+STATUS FÍSICO DA PORTA LAN 
+show interface port uni:1/1/${slot}/${onu}/${equip}/1
 
 #################### PROVISIONAR INTERNET E TV - 301 E 299 #####################
 
@@ -1162,10 +1223,14 @@ interface gpon${slot}
 onu add serial-number ${serial}
 onu ${serial} flow-profile parks411_501
 onu ${serial} iphost 1 pppoe username ${service_port} password ${vlan}
+
+
 onu ${serial} tr069-profile tr069
 onu ${serial} tr069-admin-state unlock
 
+
 do copy running-config startup-config
+end
 
 `;
             break;
@@ -1408,6 +1473,9 @@ function gerarComandosZte(dados) {
 Buscar ONU
 show gpon onu by sn ${serial}
 
+Desprovisionadas 
+show pon onu uncfg
+
 Verifica se pegou IP
 show gpon remote-onu wan-ip gpon_onu-1/${slot}:${onu}
 
@@ -1417,24 +1485,20 @@ show pon power attenuation gpon_onu-1/${slot}:${onu}
 Validar status da ONU
 show gpon onu detail-info gpon_onu-1/${slot}:${onu}
 
-`;
-
-    switch (rede) {
-        case 'ROUTER':
-            info += 
-`Desprovisionadas 
-show pon onu uncfg
-
 Listar ONUs
 show gpon onu baseinfo gpon_olt-1/${slot}
 
 Listar Status da ONUs 
 show gpon onu state gpon_olt-1/${slot}
 
-####################### PROVISONAMENTO ZTE #######################
+`;
+
+    switch (rede) {
+        case 'ROUTER':
+            info += 
+`####################### PROVISONAMENTO ZTE #######################
 
 enable
-senha: zxr10
 
 configure terminal
 interface gpon_olt-1/${slot}
@@ -1453,6 +1517,7 @@ mvlan tag eth_0/3 strip
 mvlan tag eth_0/4 strip
 wan-ip ipv4 mode pppoe username ${service_port} password ${vlan} vlan-profile VP-PPPoE host 1
 
+
 ####################### DESPROVISIONAR #######################
 
 enable
@@ -1465,19 +1530,9 @@ exit
             break;
         case 'BRIGDE':
             info += 
-`Desprovisionadas 
-show pon onu uncfg
-
-Listar ONUs
-show gpon onu baseinfo gpon_olt-1/${slot}
-
-Listar Status da ONUs 
-show gpon onu state gpon_olt-1/${slot}
-
-####################### PROVISONAMENTO ZTE #######################
+`####################### PROVISONAMENTO ZTE #######################
 
 enable
-senha: zxr10
 
 configure terminal
 interface gpon_olt-1/${slot}
@@ -1504,7 +1559,67 @@ no onu ${onu}
 exit
 `;
     
+        case 'IPoE WEBBY':
+            info += 
+`####################### ZTE ZYXEL W #######################
+
+enable
+
+configure terminal
+interface gpon_olt-1/${slot1}/${slot2}
+onu ${onu} type F6201B sn ${serial}
+bind-onu ${onu} profile line LP-HSI_TV_PH_IPoE_GPON_F6201B
+bind-onu ${onu} profile service SP-HSI_TV_PH_IPoE_GPON_F6201B
+exit
+interface vport-1/${slot1}/${slot2}.${onu}:1
+service-port 1 user-vlan 301 vlan 301
+exit
+pon-onu-mng gpon_onu-1/${slot1}/${slot2}:${onu}
+security-mgmt 1 state enable protocol web
+security-mgmt 2 state enable mode forward
+exit
+
+####################### DESPROVISIONAR #######################
+
+enable
+configure terminal
+interface gpon_olt-1/${slot}
+no onu ${onu}
+exit
+`;
+    
             break;
+        case 'IPoE AZZA P_Jp':
+            info += 
+`####################### ZTE AZZA P_Jp #######################
+
+enable
+
+configure terminal
+interface gpon_olt-1/${slot1}/${slot2}
+no shutdown
+onu ${onu} type OTP-GPON sn ${serial}
+bind-onu ${onu} profile line LP-HSI_TV_PH_IPoE_GPON
+bind-onu ${onu} profile service SP-HSI_TV_PH_IPoE_GPON
+exit
+interface vport-1/${slot1}/${slot2}.${onu}:1
+service-port 1 user-vlan 301 vlan 301
+exit
+pon-onu-mng gpon_onu-1/${slot1}/${slot2}:${onu}
+security-mgmt 1 state enable mode forward protocol https
+exit
+
+####################### DESPROVISIONAR #######################
+
+enable
+configure terminal
+interface gpon_olt-1/${slot}
+no onu ${onu}
+exit
+`;
+    
+            break;
+
         case 'RAMAL':
             info += 
 `Confirmar se registrou o ramal
@@ -1515,7 +1630,10 @@ show gpon remote-onu voip-ip gpon_onu-1/1/${slot2}:${onu}
 
 ####################### CONFIGURAR RAMAL #######################
 
+enable
+
 configure terminal
+
 interface vport-1/1/${slot2}.${onu}:1
 service-port 2 user-vlan 298 vlan 298
 exit
@@ -1526,7 +1644,10 @@ exit
 
 ####################### CONFIGURAR CFTV #######################
 
-conf t
+enable
+
+configure terminal
+
 interface gpon_olt-1/${slot}
 onu ${onu} type OTP-GPON sn ${serial}	
 bind-onu ${onu} profile line LP-L2L_SI_GPON
@@ -1586,6 +1707,78 @@ no pland-cfgfile1
 no dnload-cfgfile1
 pland-cfgfile1 PREALRS001
 dnload-cfgfile1 PREALRS001
+
+_________________________________________________________________________________
+_________________________________________________________________________________
+
+VER SESSÃO IPOE
+show service id "{slot1}" ipoe session detail ip-address ${serial}
+show service id "{slot1}" ipoe session detail mac ${serial}
+show service id "{slot1}" ipoe session detail mac ${serial} | repeat | no-more
+________________________________________________________________________________ 
+
+CORTA A SESSÃO COMANDO PPPoE
+
+clear service id "{slot1}" ppp session sap-id
+clear service id "{slot1}" ppp session mac ${serial} sap-id lag-800:1060.0
+ 
+IPoE
+clear service id "{slot1}" ipoe session sap-id 893
+clear service id "{slot1}" ipoe session mac ${serial} sap lag-800:4027.301
+ 
+PPoE
+show service id "{slot1}" ppp session detail user-name ${serial}
+show service id "{slot1}" pppoe session detail mac ${serial} | repita | no-more
+
+show service id "{slot1}" pppoe session detail mac ${serial}
+show service id "{slot1}" pppoe session detail ip-address  ${serial}
+________________________________________________________________________________ 
+
+
+Verificar sessão NATAL JULIUS
+show service id {slot1} ipoe session mac ${serial} detail
+ 
+Clear da sessão em NATAL JULIUS
+clear service id {slot1} ipoe session mac ${serial} sap lag-800:1106.0
+________________________________________________________________________________ 
+
+
+VERIFICAR SESSÃO EM JUNIPER PPPoE
+show subscribers extensive user-name ${serial}
+show subscribers extensive mac-address ${serial}
+
+CLEAR DE SESSÃO EM JUNIPER
+clear network-access aaa subscriber username ${serial}
+clear network-access aaa subscriber session-id ${serial}
+
+depois do subscriber é so escolher qual o argumento
+id, user, mac
+________________________________________________________________________________ 
+
+
+ENCONTRAR SESSÃO HUAWEI
+display access-user mac-address  ${serial}
+display access-user username ${serial}
+
+Verificar falha de sessão HUAWEI
+display aaa online-fail-record username ${serial}
+
+CORTAR SESSÃO HUAWEI
+sys
+aaa
+cut access-user mac-address ${serial}
+ 
+VERIFICAR INTERFACE HUAWEI
+display current-configuration interface ${serial}
+display arp interface Virtual-Ethernet
+display ip routing-table ${serial}
+display mpls l2vc brief | begin ${serial}
+ 
+Roteador HUAWEI
+display arp interface Virtual-Ethernet
+display ip routing-table ${serial}
+display mpls l2vc brief | begin ${serial}
+
 `;
 
     return info;
