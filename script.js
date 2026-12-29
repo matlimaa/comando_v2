@@ -1057,10 +1057,6 @@ pvid ${vlan}
 exit all
 
 
-***Caso for dedicado GPON aplicar o seguinte comando para add vlan na card
-
-configure service vpls <service_port> sap lt:1/1/<slot>:<service_port> create no shutdown
-
 ####################### DESPROVISIONAMENTO #######################
 
 configure equipment ont interface 1/1/${slot}/${onu} admin-state down
